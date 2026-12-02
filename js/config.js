@@ -904,4 +904,10 @@ const WAR_SCHEDULE = [
     { startDate: 1796419800000, fightStart: 1796506200000, endDate: 1796634000000, season: 29, battle: 4 },
     { startDate: 1796635800000, fightStart: 1796722200000, endDate: 1796850000000, season: 29, battle: 5 },
     { startDate: 1796851800000, fightStart: 1796938200000, endDate: 1797066000000, season: 29, battle: 6 },
+    { startDate: 1798623000000, fightStart: 1798882200000, endDate: 1799010000000, season: 30, battle: 1 },
+    { startDate: 1799011800000, fightStart: 1799098200000, endDate: 1799226000000, season: 30, battle: 2 },
+    { startDate: 1799227800000, fightStart: 1799314200000, endDate: 1799442000000, season: 30, battle: 3 },
+    { startDate: 1799443800000, fightStart: 1799530200000, endDate: 1799658000000, season: 30, battle: 4 },
+    { startDate: 1799659800000, fightStart: 1799746200000, endDate: 1799874000000, season: 30, battle: 5 },
+    { startDate: 1799875800000, fightStart: 1799962200000, endDate: 1800090000000, season: 30, battle: 6 },
 ];
