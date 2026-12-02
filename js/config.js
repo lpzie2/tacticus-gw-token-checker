@@ -358,6 +358,7 @@ const BASE_HP = {
     'genesPatriarch':       100,
     'genesPrimus':          70,
     'lostaBile':            90,
+    'lostaFearmonger':      90,
     'necroChronomancer':    75,
     'necroDestroyer':       72,
     'necroOverlord':        85,
