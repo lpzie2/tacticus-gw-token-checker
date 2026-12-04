@@ -37,9 +37,21 @@ const WM_TILE_ORDER_DEFAULT = [
 // some tiles should always be in a certain location.
 //   might need to be changed depending on season so some method to do that
 //   will be required eventually.
+// HACK: currently using this to force the default layout.
+//   needs a proper solution eventually.
 const WM_PINNED_SLOTS = {
-    'HQ':                   0,
-    'WarpRift':             1,
+    'MedicaeStation1':      0,
+    'HQ':                   1,
+    'MedicaeStation2':      2,
+    'SupplyDepot':          3,
+    'LandingPad2':          4,
+    'Armoury':              5,
+    'ArtilleryPosition1':   6,
+    'AntiAirBattery':       7,
+    'ArtilleryPosition2':   8,
+    'Bunker1':              9,
+    'LandingPad1':          10,
+    'Bunker2':              11,
     'Trenches1':            12,
     'Trenches2':            13,
     'Trenches3':            14,
