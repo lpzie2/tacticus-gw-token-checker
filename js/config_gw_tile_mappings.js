@@ -868,6 +868,23 @@ const SEASON_MAPS = {
         "MedicaeStation1":      "CE2_06",
         "MedicaeStation2":      "PVP_desert_10",
         "AntiAirBattery":       "MC1_31"
+    },
+    '29.4': {
+        "Trenches1":            "C1_18",
+        "Trenches2":            "PVP_desert_10",
+        "Trenches3":            "LHE_Desert_06",
+        "HQ":                   "MC1_31",
+        "ArtilleryPosition1":   "LHE_Desert_02",
+        "ArtilleryPosition2":   "C1_70",
+        "LandingPad1":          "LHE_Desert_03",
+        "LandingPad2":          "C1_15",
+        "Armoury":              "LHE_Desert_05",
+        "Bunker1":              "EC1_09",
+        "Bunker2":              "EMC1_06",
+        "SupplyDepot":          "CE2_06",
+        "MedicaeStation1":      "LHE_Desert_04",
+        "MedicaeStation2":      "C1_37",
+        "AntiAirBattery":       "LE1_21"
     }
 
 };
