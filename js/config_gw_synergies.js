@@ -150,6 +150,11 @@ const GW_SYNERGIES = {
         requiredMOW: null
     },
 
+    "Sanctorum Cannon": {
+        requiredUnits: ["adeptMorvenn", "admecManipulus"],
+        requiredMOW: null
+    },
+
     "Blood Bath": {
         requiredUnits: ["bloodTerminator", "bloodMephiston"],
         requiredMOW: null
@@ -187,6 +192,11 @@ const GW_SYNERGIES = {
 
     "Galvanic Control": {
         requiredUnits: ["admecMarshall", "admecManipulus"],
+        requiredMOW: null
+    },
+
+    "Heavy Galvanic Cannon": {
+        requiredUnits: ["admecDestroyer", "admecManipulus"],
         requiredMOW: null
     },
 
