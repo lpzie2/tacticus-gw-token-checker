@@ -1,19 +1,36 @@
-// parse json
-function processGameData() {
-    const eventData     = gameData.eventResults[0].eventResponseData;
-    
-    const tmpPlayerData = eventData.playerData;
-    const tmpGuildData  = eventData.guildData;
+// parse one guild war export into a self-contained "war" object.
+//   - guilds are identified by guildId, not by name or teamIndex.
+//   - player.guild is still the teamIndex (1 or 2) *within this war*; use teamIndexOf() to
+//     translate a guildId into that war's side.
+function parseWar(gameJson, fileName = null) {
+    const eventResult = gameJson?.eventResults?.[0];
+    const eventData   = eventResult?.eventResponseData;
+    if (!eventData || !Array.isArray(eventData.activityLogs) || !Array.isArray(eventData.playerData)) {
+        throw new Error('not a guild war export (expected eventResults[0].eventResponseData with activityLogs and playerData)');
+    }
 
-    activityLogs        = eventData.activityLogs;
+    const tmpPlayerData = eventData.playerData;
+    const tmpGuildData  = eventData.guildData || [];
+    const activityLogs  = eventData.activityLogs;
+
+    const playerData    = {};
+    const battleData    = {};
 
     const midTimestamp  = getMiddleTimestamp(activityLogs);
-    currentSeasonKey    = midTimestamp ? detectSeasonKeyFromTimestamp(midTimestamp) : null;
-    console.log('Detected season key:', currentSeasonKey);
+    const seasonKey     = midTimestamp ? detectSeasonKeyFromTimestamp(midTimestamp) : null;
+    const startTime     = getGuildWarStartTime(activityLogs);
+    const warId         = eventResult.eventId ?? `${fileName ?? 'war'}:${startTime}`;
 
-    // guild names
-    document.getElementById('guild1Name').textContent = tmpGuildData[0]?.name ?? 'Guild 1';
-    document.getElementById('guild2Name').textContent = tmpGuildData[1]?.name ?? 'Guild 2';
+    // guilds, keyed by their guildId. falls back to a per-war id if the export has none.
+    const guilds = [1, 2].map(teamIndex => {
+        const g = tmpGuildData.find(x => x.teamIndex === teamIndex) ?? tmpGuildData[teamIndex - 1] ?? {};
+        return {
+            teamIndex:  teamIndex,
+            guildId:    g.guildId ?? `unknown:${warId}:${teamIndex}`,
+            name:       g.name    ?? `Guild ${teamIndex}`,
+            icon:       g.guildIcon ?? null,
+        };
+    });
 
     // player lookup map
     const playerMap = {};
@@ -93,7 +110,6 @@ function processGameData() {
 
 
     // process the battle logs. save a reference to both players involved.
-    battleData = {};
     activityLogs.forEach(log => {
         if (log.type === 'battleFinished') {
 
@@ -141,10 +157,10 @@ function processGameData() {
                     playerData[defenderId].mapAssignedTo = log.zone.type;
                     playerData[defenderId].mapAssignedToCertainty = true;
 
-                    addDefenderTeam(defenderId, log.defender, log.id);
+                    addDefenderTeam(playerData, defenderId, log.defender, log.id);
                 }
 
-                addFullFightDetails(log.id, attackerId, null, defenderId, log.defender, buffs, playerScore, abandoned, 0.0, log.zone)
+                addFullFightDetails(playerData, log.id, attackerId, null, defenderId, log.defender, buffs, playerScore, abandoned, 0.0, log.zone)
 
                 return;
             }
@@ -178,7 +194,7 @@ function processGameData() {
                 playerData[attackerId].performancePerBattle.push(0.0);
                 playerData[attackerId].rawPerformancePerBattle.push(0.0);
 
-                addAttackerTeam(attackerId, log.attacker, log.id);
+                addAttackerTeam(playerData, attackerId, log.attacker, log.id);
 
                 if (defenderId && playerData[defenderId]) {
                     playerData[defenderId].defends++;
@@ -188,10 +204,10 @@ function processGameData() {
                     playerData[defenderId].mapAssignedTo = log.zone.type;
                     playerData[defenderId].mapAssignedToCertainty = true;
 
-                    addDefenderTeam(defenderId, log.defender, log.id);
+                    addDefenderTeam(playerData, defenderId, log.defender, log.id);
                 }
 
-                addFullFightDetails(log.id, attackerId, log.attacker, defenderId, log.defender, buffs, playerScore, abandoned, 0.0, log.zone)
+                addFullFightDetails(playerData, log.id, attackerId, log.attacker, defenderId, log.defender, buffs, playerScore, abandoned, 0.0, log.zone)
 
                 return;
             }
@@ -241,7 +257,7 @@ function processGameData() {
 
             // was the fight against default units? templNpc1Initiate
             const foughtNPCs = (log.defender.units || []).some(unit => unit.unitId === 'templNpc1Initiate');
-            npcLine = foughtNPCs ? true : false;
+            const npcLine = foughtNPCs ? true : false;
 
             battleData[log.id].result  = result;
             battleData[log.id].npcLine = npcLine;
@@ -282,7 +298,7 @@ function processGameData() {
             playerData[attackerId].defaultLines += npcLine;
             playerData[attackerId].battleAsAttacker.push(log.id);
 
-            addAttackerTeam(attackerId, log.attacker, log.id);
+            addAttackerTeam(playerData, attackerId, log.attacker, log.id);
 
             if (defenderId && playerData[defenderId]) {
                 playerData[defenderId].defends++;
@@ -293,7 +309,7 @@ function processGameData() {
                 playerData[defenderId].mapAssignedTo = log.zone.type;
                 playerData[defenderId].mapAssignedToCertainty = true;
 
-                addDefenderTeam(defenderId, log.defender, log.id);
+                addDefenderTeam(playerData, defenderId, log.defender, log.id);
             }
             
             const mapPerformanceBonus   = npcLine ? 0.0 : getMapPerformanceModifier(attResultType,  log.zone.type, log.createdOn, medCount)
@@ -306,7 +322,7 @@ function processGameData() {
             playerData[attackerId].performancePerBattle.push(finalPerformanceValue);
             playerData[attackerId].performanceMetric += finalPerformanceValue;
 
-            addFullFightDetails(log.id, attackerId, log.attacker, defenderId, log.defender, buffs, playerScore, abandoned, finalPerformanceValue, log.zone)
+            addFullFightDetails(playerData, log.id, attackerId, log.attacker, defenderId, log.defender, buffs, playerScore, abandoned, finalPerformanceValue, log.zone)
         }
     });
 
@@ -318,13 +334,26 @@ function processGameData() {
     });
 
     // fill in missing teams with placeholders
-    fillMissingTeams();
+    fillMissingTeams(playerData);
 
     // classify the teams
-    classifyAllTeams();
+    classifyAllTeams(playerData);
 
-    renderPlayers();
-    renderStats();
+    return {
+        id:             warId,
+        fileName:       fileName,
+        seasonKey:      seasonKey,
+        startTime:      startTime,
+        guilds:         guilds,
+        playerData:     playerData,
+        battleData:     battleData,
+        activityLogs:   activityLogs,
+    };
+}
+
+// which side (1 or 2) a guild played on in this war, or null if it wasn't in it.
+function teamIndexOf(war, guildId) {
+    return war.guilds.find(g => g.guildId === guildId)?.teamIndex ?? null;
 }
 
 function getMapPerformanceModifier(result, map, time, medNumber) {
@@ -373,7 +402,7 @@ function getBuffPerformanceModifier(result, buffs, medNumber) {
     }
 }
 
-function addFullFightDetails(battleId, attackerId, attacker, defenderId, defender, buffs, score=0, abandoned=false, performance=0.0, zone=null) {
+function addFullFightDetails(playerData, battleId, attackerId, attacker, defenderId, defender, buffs, score=0, abandoned=false, performance=0.0, zone=null) {
     // need the performance, the att units, the attack max and remaining hp, 
     //  the unit progression, the rank progression, who died and started dead,
     //  and most of that for defense too.
@@ -592,8 +621,13 @@ function addFullFightDetails(battleId, attackerId, attacker, defenderId, defende
     });
 
     
-    attPlayer.battleDetailsAsAttacker.push({
-        battleNumber:   attPlayer.battleDetailsAsAttacker.length + 1,
+    // synergies are computed once here (and cached per lineup), not at render time.
+    const attSynergies = attacker ? getTeamSynergies({ units: attUnits, machineOfWar: attMachineOfWar }) : [];
+    const defSynergies = getTeamSynergies({ units: defUnits, machineOfWar: defMachineOfWar });
+
+    // built once and shared. the per-player entries below are shallow copies that
+    // only add battleNumber, so the big arrays exist once per fight.
+    const fightDetails = {
         attUnits:       attUnits,
         defUnits:       defUnits,
         attMoW:         attMachineOfWar,
@@ -630,54 +664,25 @@ function addFullFightDetails(battleId, attackerId, attacker, defenderId, defende
         battleId:       battleId,
         battleTile:     zone?.type ?? null,
         attackerName:   attPlayer.displayName,
-        defenderName:   defPlayer?.displayName ?? '?'
+        defenderName:   defPlayer?.displayName ?? '?',
+        attSynergies:   attSynergies,
+        defSynergies:   defSynergies
+    };
+
+    attPlayer.battleDetailsAsAttacker.push({
+        ...fightDetails,
+        battleNumber: attPlayer.battleDetailsAsAttacker.length + 1
     });
 
     if (defPlayer !== null) {
         defPlayer.battleDetailsAsDefender.push({
-            battleNumber:   defPlayer.battleDetailsAsDefender.length + 1,
-            attUnits:       attUnits,
-            defUnits:       defUnits,
-            attMoW:         attMachineOfWar,
-            defMoW:         defMachineOfWar,
-            attPower:       attacker?.lineupPower || 0, // uncapped, don't use.
-            defPower:       defender?.lineupPower || 0,
-            rarity:         battleRarity,
-            attRarity:      attUnitsRarity,
-            defRarity:      defUnitsRarity,
-            attMoWRarity:   attMachineOfWarRarity,
-            defMoWRarity:   defMachineOfWarRarity,
-            attStar:        attUnitsStarInfo,
-            defStar:        defUnitsStarInfo,
-            attRank:        attUnitsRank,
-            defRank:        defUnitsRank,
-            attRankNum:     attUnitsRankNum,
-            defRankNum:     defUnitsRankNum,
-            attFought:      attUnitsFought,
-            attSurvived:    attUnitsSurvived,
-            attDied:        attUnitsEndedDead,
-            defFought:      defUnitsFought,
-            defSurvived:    defUnitsSurvived,
-            defDied:        defUnitsEndedDead,
-            attHP:          attHP,
-            attMaxHP:       attMaxHP,
-            defHPStart:     defHPStart,
-            defMaxHPStart:  defMaxHPStart,
-            defHPEnd:       defHPEnd,
-            defMaxHPEnd:    defMaxHPEnd,
-            battleBuffs:    buffs,
-            battleScore:    score,
-            abandoned:      abandoned,
-            performance:    performance,
-            battleId:       battleId,
-            battleTile:     zone?.type ?? null,
-            attackerName:   attPlayer.displayName,
-            defenderName:   defPlayer.displayName
+            ...fightDetails,
+            battleNumber: defPlayer.battleDetailsAsDefender.length + 1
         });
-    };
+    }
 }
 
-function addAttackerTeam(attackerId, attacker, battleId) {
+function addAttackerTeam(playerData, attackerId, attacker, battleId) {
     if (!attacker || !playerData[attackerId]) return;
     
     const player = playerData[attackerId];
@@ -709,7 +714,7 @@ function addAttackerTeam(attackerId, attacker, battleId) {
 }
 
 // add defender team to player data
-function addDefenderTeam(defenderId, defender, battleId) {
+function addDefenderTeam(playerData, defenderId, defender, battleId) {
     if (!defender || !defenderId || !playerData[defenderId]) return;
     
     const player = playerData[defenderId];
@@ -740,7 +745,7 @@ function addDefenderTeam(defenderId, defender, battleId) {
     });
 }
 
-function fillMissingTeams() {
+function fillMissingTeams(playerData) {
     Object.keys(playerData).forEach(userId => {
         const player = playerData[userId];
         
@@ -764,6 +769,7 @@ function fillMissingTeams() {
             player.offenseTeams.push({
                 teamNumber: player.offenseTeams.length + 1,
                 teamMetaName: 'default',
+                synergies: [],
                 units: ['placeholder1', 'placeholder2', 'placeholder3', 'placeholder4', 'placeholder5'],
                 machineOfWar: 'placeholderMOW',
                 lineupPower: 0,
@@ -806,23 +812,26 @@ function classifyTeam(team) {
 }
 
 // returns every synergy tag whose required units (and mow, if any) are all on the team.
+// results are cached per lineup (many fights/teams share a lineup). treat the returned array as read-only.
+const synergyCache = new Map();
 function getTeamSynergies(team) {
-    const synergies = [];
+    const units = (team.units || []).filter(Boolean);
+    const key   = [...units].sort().join('|') + '|MOW:' + (team.machineOfWar ?? 'none');
 
+    let found = synergyCache.get(key);
+    if (found) return found;
+
+    found = [];
     for (const [synergyName, definition] of Object.entries(GW_SYNERGIES)) {
-        const hasAllRequiredUnits = definition.requiredUnits.every(requiredUnit =>
-            team.units.includes(requiredUnit)
-        );
-
+        const hasAllRequiredUnits = definition.requiredUnits.every(u => units.includes(u));
         const meetsMOWRequirement = definition.requiredMOW == null
             || team.machineOfWar === definition.requiredMOW;
 
-        if (hasAllRequiredUnits && meetsMOWRequirement) {
-            synergies.push(synergyName);
-        }
+        if (hasAllRequiredUnits && meetsMOWRequirement) found.push(synergyName);
     }
 
-    return synergies;
+    synergyCache.set(key, found);
+    return found;
 }
 
 function detectUnitIdName(units, machineOfWar) {
@@ -869,7 +878,7 @@ function detectFactionName(units, machineOfWar) {
     return 'Unknown Team';
 }
 
-function classifyAllTeams() {
+function classifyAllTeams(playerData) {
     Object.keys(playerData).forEach(userId => {
         const player = playerData[userId];
         
@@ -975,6 +984,41 @@ function getGuildWarTimeStatus(startTime) {
     } else {
         return 'Battle Finished';
     }
+}
+
+// the WAR_SCHEDULE entry for a parsed war, or null if its season key isn't in the schedule.
+function findScheduledWar(war) {
+    if (!war.seasonKey) return null;
+    return WAR_SCHEDULE.find(w => `${w.season}.${String(w.battle)}` === war.seasonKey) ?? null;
+}
+
+// true once a parsed war is over. exact (WAR_SCHEDULE end date) when the war is in the schedule,
+// otherwise start time + GW_DURATION_HOURS.
+function hasWarEnded(war, now = Date.now()) {
+    const scheduled = findScheduledWar(war);
+
+    if (scheduled) return now > scheduled.endDate;
+    if (!war.startTime) return false;
+    return now > war.startTime + GW_DURATION_HOURS * 60 * 60 * 1000;
+}
+
+// the headline for a war: time left while it's running, who won once it's over.
+// totalScores = { 1: <team 1 total score>, 2: <team 2 total score> }. returns plain text (escape it before use).
+function getWarStatusLine(war, totalScores) {
+    if (hasWarEnded(war)) {
+        const s1 = totalScores[1], s2 = totalScores[2];
+        if (s1 === s2) return `🤝 Tied · ${s1.toLocaleString()} each`; // shouldnt be possible but i'll guard for it anyway.
+
+        const winner = s1 > s2 ? 1 : 2;
+        const name   = war.guilds.find(g => g.teamIndex === winner).name;
+        return `🏆 ${name} (+${Math.abs(s1 - s2).toLocaleString()})`;
+    }
+
+    const scheduled = findScheduledWar(war);
+    if (scheduled) {
+        return `Time Left: ~${Math.round((scheduled.endDate - Date.now()) / (60 * 60 * 1000))} hours`;
+    }
+    return getGuildWarTimeStatus(war.startTime);
 }
 
 function getMiddleTimestamp(activityLogs) {
@@ -1086,3 +1130,44 @@ function detectSeasonKeyFromTimestamp(timestamp) {
     return `${match.season}.${String(match.battle)}`;
 }
 
+// guild score for one side of a war: zone points + player points.
+function calculateGuildScore(progression, activityLogs, teamIndex) {
+    let zoneScore = 0;
+    
+    progression.forEach(item => {
+        if (item.type === 'zone') {
+            zoneScore += ZONE_POINTS[item.name] || 0;
+        }
+    });
+    
+    let playerScore = 0;
+    activityLogs.forEach(log => {
+        if (log.type === 'battleFinished' && log.score && log.teamIndex) {
+            if (log.teamIndex === teamIndex) {
+                // scores include the zone kill, so let's catch those.
+                //   because i might want to do something with these later.
+                // really, score should be a parameter of the player obj, but this is fine for now.
+                if (log.score < 1602) {
+                    playerScore += log.score;
+                } else if (log.score >= 10000 && log.score <= 11602) {
+                    playerScore += log.score - 10000;
+                } else if (log.score >= 16000 && log.score <= 17602) {
+                    playerScore += log.score - 16000;
+                } else if (log.score >= 30000 && log.score <= 31602) {
+                    playerScore += log.score - 30000;
+                } else if (log.score >= 40000 && log.score <= 41602) {
+                    playerScore += log.score - 40000;
+                }
+            }
+        }
+    });
+
+    //console.log("activityLogs: ", activityLogs);
+    //console.log("playerscore: ", playerScore);
+    
+    return {
+        zoneScore:      zoneScore,
+        playerScore:    playerScore,
+        totalScore:     zoneScore + playerScore
+    };
+}

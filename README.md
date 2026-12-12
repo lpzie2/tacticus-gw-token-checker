@@ -1,5 +1,7 @@
 # tacticus-gw-token-checker
-how many gw tokens are left on both sides and who holds them. some basic stats as well.
+An offline Guild War stat tracking tool. The goal is that it's a tool a warmaster would use to monitor their guilds war efforts. 
+
+12 Dec 2026: Added multiwar stat tracking as well as a few changes to the backend so things only load when called (to deal with the lag from so many json files). Added a few QoL things like loading jsons from a folder and a clear indication of which side won the war. 
 
 25 Nov 2026: Added the 3 new war maps. Took a guess on their spawn points based on how I think the game pulls that data. Could be wrong, will update as needed. Thinking about adding a panel that's focused on the maps and how the def and atks did on there. Which requires batch processing first. Which requires refactoring the code a bit. Also added GW Synergies to replace GW Comps. I think this is a bit more informative, and easier to maintain.  
 

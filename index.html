@@ -18,8 +18,15 @@
         
         <div class="upload-section">
             <div class="file-input-wrapper">
-                <input type="file" id="jsonFile" accept=".json">
-                <label for="jsonFile"       class="file-input-label">📁 Analyze Guild War JSON File</label>
+                <input type="file" id="jsonFile" accept=".json" multiple>
+                <input type="file" id="jsonFileAdd" accept=".json" multiple>
+                <input type="file" id="jsonFolder" webkitdirectory multiple>
+                <label for="jsonFile"       class="file-input-label" title="Replaces whatever is loaded">📁 Analyze Guild War JSON File(s)</label>
+
+                <div class="add-files-row">
+                    <label for="jsonFileAdd" class="file-input-label file-input-small" title="Adds to the wars already loaded">➕ Add Files</label>
+                    <label for="jsonFolder" id="addFolderLabel" class="file-input-label file-input-small" title="Adds every .json file in a folder, including subfolders">📂 Add Folder</label>
+                </div>
                 
                 <div class="button-container">
                     <button id="helpButton"     class="help-button">❓Help</button>
@@ -30,6 +37,9 @@
             </div>
             <span class="file-name" id="fileName">No file selected</span>
         </div>
+
+        <!-- war tabs (only shown when several wars are loaded) -->
+        <div id="warTabsBar" class="war-tabs" style="display:none;"></div>
 
         <!-- help overlay -->
         <div id="helpOverlay" class="help-overlay">
@@ -86,6 +96,14 @@
             <div class="help-content" style="max-width:900px; color:#fcfcfc; max-height:85vh; overflow-y:auto;">
                 <button class="close-help" id="closeAllPips">✕</button>
                 <div id="allPipsContent"></div>
+            </div>
+        </div>
+
+        <!-- season / multi-war token pips overlay -->
+        <div id="seasonPipsOverlay" class="help-overlay">
+            <div class="help-content" style="max-width:min(1200px, 94vw); width:fit-content; color:#fcfcfc; max-height:85vh; overflow:auto;">
+                <button class="close-help" id="closeSeasonPips">✕</button>
+                <div id="seasonPipsContent"></div>
             </div>
         </div>
 
@@ -181,6 +199,9 @@
             <div class="stats-grid" id="statsGrid"></div>
         </div>
 
+        <!-- focus guild across all loaded wars -->
+        <div id="allWarsSection" style="display: none;"></div>
+
         <div id="content" style="display: none;">
             <div class="guild-column unassigned" style="margin-bottom: 20px;">
                 <div class="guild-header">Unassigned Players</div>
@@ -208,7 +229,7 @@
     </div>
 
     <div style="text-align:center; padding:20px; margin-top:20px; border-top:1px solid #515e7a; color:#555; font-size:14px; font-family:'Segoe UI', sans-serif;">
-        <span style="color:#ffffff;">Version 1.7 Synergies</span>
+        <span style="color:#ffffff;">Version 1.8 Multi-War</span>
         <span style="margin:0 10px;">·</span>
         <span style="color:#ee3636;">Last Guild War Mapped: <span style="color:#ffffff;">29.6</span></span>
         <span style="margin:0 10px;">·</span>
@@ -228,6 +249,8 @@
     <script src="js/ui.js"></script>
     <script src="js/html2canvas.min.js"></script>
     <script src="js/warmap.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/multiwar.js"></script>
     <script src="js/main.js"></script>
 
 </body>

@@ -14,6 +14,11 @@ const GW_SYNERGIES = {
         requiredMOW: null
     },
 
+    "AUNTI": {
+        requiredUnits: ["spaceRockfist", "votanUthar", "tyranNeurothrope", "tyranTyrantGuard", "adeptHospitaller"],
+        requiredMOW: null
+    },
+
 
     // 4 unit synergies
     //   same as the 5 unit case. kinda blurring the line between meta and synergy.

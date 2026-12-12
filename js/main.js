@@ -1,5 +1,6 @@
-// globals
-let gameData            = null;
+// view bindings: these always point at the war whose tab is showing (see activateWar in state.js).
+// ui.js / stats.js / warmap.js read them. the loaded wars themselves live in appState.wars.
+let currentWar          = null;     // the parsed war object behind the bindings below
 let playerData          = {};
 let battleData          = {};
 let activityLogs        = null;
@@ -23,35 +24,86 @@ function setSortAndRender(guild, key) {
     renderPlayers();
 }
 
-// file uploading
-document.getElementById('jsonFile').addEventListener('change', function(e) {
-    const file = e.target.files[0];
-    if (file) {
-        playerData      = {};
-        battleData      = {};
-        activityLogs    = [];
-        gameData        = null;
+// file uploading. three ways in:
+//   "Analyze"    replaces whatever is loaded with the picked files
+//   "Add Files"  adds the picked files to the loaded wars
+//   "Add Folder" adds every .json file in a folder (subfolders included)
+function setFileStatus(text) {
+    document.getElementById('fileName').textContent = text;
+}
 
-        document.getElementById('fileName').textContent = file.name;
-        const reader    = new FileReader();
-        reader.onload   = function(event) {
-            try {
-                gameData = JSON.parse(event.target.result);
-                processGameData();
-                // re-sync war map now that currentSeasonKey is known
-                if (typeof wmResolveSeason === 'function') {
-                    wmResolveSeason();
-                    wmLayout = [...WM_TILE_ORDER];
-                    wmUpdateContextLabel();
-                    wmRender();
-                }
-                document.getElementById('content').style.display = 'block';
-            } catch (error) {
-                alert('Error parsing JSON file: ' + error.message);
-            }
-        };
-        reader.readAsText(file);
+async function handleFiles(fileList, { add = false } = {}) {
+    const picked    = Array.from(fileList);     // copy now: the input's list is emptied after we're done
+    if (picked.length === 0) return;
+
+    // a folder pick returns every file in it, so keep only the .json ones
+    const files     = picked.filter(f => /\.json$/i.test(f.name));
+    const nonJson   = picked.length - files.length;
+    if (files.length === 0) {
+        alert('No .json files found in that selection.');
+        return;
     }
+
+    const previousStatus = document.getElementById('fileName').textContent;
+    const { wars, problems } = await loadWarFiles(files, (done, total) => setFileStatus(`Reading ${done} / ${total}…`));
+
+    if (problems.length > 0) {
+        const shown = problems.slice(0, 5).join('\n');
+        alert('Could not read:\n' + shown + (problems.length > 5 ? `\n…and ${problems.length - 5} more` : ''));
+    }
+
+    if (wars.length === 0) {            // nothing usable: leave everything as it was
+        setFileStatus(previousStatus);
+        return;
+    }
+
+    try {
+        const merged = mergeWars(add ? appState.wars : [], wars);
+        setWars(merged.wars, { keepView: add });
+
+        if (!add && files.length === 1 && wars.length === 1) {
+            setFileStatus(files[0].name);
+        } else {
+            const notes = [];
+            if (add)                notes.push(`+${merged.added} new`);
+            if (merged.updated > 0) notes.push(`${merged.updated} updated`);
+            if (merged.skipped > 0) notes.push(`${merged.skipped} already loaded`);
+            if (nonJson > 0)        notes.push(`${nonJson} non-JSON skipped`);
+            if (problems.length)    notes.push(`${problems.length} unreadable`);
+            const count = appState.wars.length;
+            setFileStatus(`${count} war${count === 1 ? '' : 's'} loaded` + (notes.length ? ` (${notes.join(', ')})` : ''));
+        }
+    } catch (error) {
+        setFileStatus(previousStatus);
+        alert('Error processing the file(s): ' + error.message);
+        console.error(error);
+    }
+}
+
+[['jsonFile', false], ['jsonFileAdd', true], ['jsonFolder', true]].forEach(([id, add]) => {
+    document.getElementById(id).addEventListener('change', async function(e) {
+        await handleFiles(e.target.files, { add });
+        e.target.value = '';            // lets the same file(s) be picked again
+    });
+});
+
+// folder picking isn't available in every browser (notably most mobile ones)
+if (!('webkitdirectory' in document.createElement('input'))) {
+    document.getElementById('addFolderLabel').style.display = 'none';
+}
+
+// tabs + focus guild selector
+document.getElementById('warTabsBar').addEventListener('click', function(e) {
+    const btn = e.target.closest('.war-tab');
+    if (btn) switchTab(btn.dataset.tab);
+});
+
+document.getElementById('warTabsBar').addEventListener('change', function(e) {
+    if (e.target.id !== 'focusGuildSelect') return;
+    appState.focusGuildId   = e.target.value;
+    appState.focusIsUserPick = true;
+    renderWarTabs();
+    switchTab(appState.activeTab);
 });
 
 // help overlay functionality
@@ -168,6 +220,14 @@ document.getElementById('allPipsOverlay').addEventListener('click', function(e) 
     if (e.target === this) this.classList.remove('active');
 });
 
+// season pips overlay listeners
+document.getElementById('closeSeasonPips').addEventListener('click', function() {
+    document.getElementById('seasonPipsOverlay').classList.remove('active');
+});
+document.getElementById('seasonPipsOverlay').addEventListener('click', function(e) {
+    if (e.target === this) this.classList.remove('active');
+});
+
 // map overlay listeners
 document.getElementById('closeMap').addEventListener('click', function() {
     document.getElementById('mapOverlay').classList.remove('active');
@@ -189,23 +249,10 @@ document.getElementById('mapCalibrateBtn').addEventListener('click', function() 
 
 // runs the demo.
 document.getElementById('demoButton').addEventListener('click', function() {
-    playerData      = {};
-    battleData      = {};
-    activityLogs    = [];
-    gameData        = null;
-
     document.getElementById('fileName').textContent = 'Demo File';
 
     try {
-        gameData = demoBattle;
-        processGameData();
-        if (typeof wmResolveSeason === 'function') {
-            wmResolveSeason();
-            wmLayout = [...WM_TILE_ORDER];
-            wmUpdateContextLabel();
-            wmRender();
-        }
-        document.getElementById('content').style.display = 'block';
+        setWars([parseWar(demoBattle, 'Demo File')]);
     } catch (error) {
         alert('Error parsing JSON data: ' + error.message);
     }

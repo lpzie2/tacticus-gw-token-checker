@@ -1,5 +1,141 @@
 // handle all the stat related things.
+
+// fights behind each synergy dropdown. the html is only built the first time a
+// dropdown is opened (see the click listener below), not when the stats render.
+const synergyFightStore = new Map();   // key -> { fights, perspective }
+
+document.addEventListener('click', e => {
+    const card = e.target.closest('[data-synergy-key]');
+    if (!card) return;
+
+    const body      = card.nextElementSibling;
+    const arrow     = card.querySelector('.team-expand-arrow');
+    const opening   = body.style.display !== 'block';
+
+    body.style.display  = opening ? 'block' : 'none';
+    arrow.textContent   = opening ? '▼' : '▶';
+
+    if (opening && !body.dataset.rendered) {
+        const entry = synergyFightStore.get(card.dataset.synergyKey);
+        if (entry) {
+            body.querySelector('.synergy-fights').innerHTML =
+                entry.fights.map(b => createCompactBattleLineHTML(b, entry.perspective)).join('');
+        }
+        body.dataset.rendered = '1';
+    }
+});
+
+// forget the stored fights for one scope ('g1', 'g2', 'all', ...). each view clears only its own.
+function clearSynergyScope(scope) {
+    for (const key of [...synergyFightStore.keys()]) {
+        if (key.startsWith(scope + ':')) synergyFightStore.delete(key);
+    }
+}
+
+// builds the synergy list for a group of players. scope namespaces the stored fights / element ids.
+function formatSynergyComp(guildPlayers, teamType, scope, limit = 10) {
+    const synergyCounts = {};   // synergy -> number of teams
+    const synergyFights = {};   // synergy -> battles fought with that lineup
+
+    guildPlayers.forEach(player => {
+        // teams
+        const teams = teamType === 'defense' ? player.defenseTeams : player.offenseTeams;
+        teams.forEach(team => {
+            if (team.isPlaceholder || !team.synergies) return;
+            team.synergies.forEach(name => {
+                synergyCounts[name] = (synergyCounts[name] || 0) + 1;
+            });
+        });
+
+        // fights
+        const battles = teamType === 'defense' ? player.battleDetailsAsDefender : player.battleDetailsAsAttacker;
+        battles.forEach(b => {
+            const names = (teamType === 'defense' ? b.defSynergies : b.attSynergies) || [];
+
+            names.forEach(name => {
+                (synergyFights[name] = synergyFights[name] || []).push(b);
+            });
+        });
+    });
+
+    const sortedSynergies = Object.entries(synergyCounts)
+        .sort((a, b) => b[1] - a[1]);
+
+    if (sortedSynergies.length === 0) return '<div class="team-no-teams">No synergies found</div>';
+
+    const visible = sortedSynergies.slice(0, limit);
+    const hidden  = sortedSynergies.slice(limit);
+
+    const card = ([name, count]) =>
+        createSynergyCard(name, count, teamType, synergyFights[name] || [], scope);
+
+    let html = visible.map(card).join('');
+
+    if (hidden.length > 0) {
+        const hiddenId = `hidden-syn-${scope}-${teamType}`;
+        const buttonId = `btn-${hiddenId}`;
+
+        html += `
+            <div id="${hiddenId}" style="display: none;">
+                ${hidden.map(card).join('')}
+            </div>
+            <button id="${buttonId}" class="team-show-more-btn"
+                    onclick="
+                        const hidden = document.getElementById('${hiddenId}');
+                        const btn = document.getElementById('${buttonId}');
+                        if (hidden.style.display === 'none') {
+                            hidden.style.display = 'block';
+                            btn.textContent = 'Show less';
+                        } else {
+                            hidden.style.display = 'none';
+                            btn.textContent = 'Show ${hidden.length} more...';
+                        }
+                    ">
+                Show ${hidden.length} more...
+            </button>
+        `;
+    }
+
+    return html;
+}
+
+function createSynergyCard(synergyName, count, teamType, fights, scope) {
+    const definition  = GW_SYNERGIES[synergyName];
+    const perspective = teamType === 'defense' ? 'defender' : 'attacker';
+    const key         = `${scope}:${teamType}:${synergyName}`;
+
+    synergyFightStore.set(key, { fights, perspective });
+
+    // icons for every required unit, plus the mow if the synergy requires one
+    const requiredIds = [...(definition?.requiredUnits || [])];
+    if (definition?.requiredMOW) requiredIds.push(definition.requiredMOW);
+
+    const iconsHtml = requiredIds
+        .map(id => `<img src="${getUnitIcon(id)}" alt="${id}" class="unit-icon-sm" title="${id}">`)
+        .join('');
+
+    // the fights themselves are rendered lazily, on first open.
+    return `
+        <div class="team-card clickable" data-synergy-key="${key}">
+            <span class="team-name">
+                <span class="team-expand-arrow">▶</span> ${synergyName}
+                ${iconsHtml ? `<span class="team-icons-sm">${iconsHtml}</span>` : ''}
+            </span>
+            <span class="team-count">${count}</span>
+        </div>
+        <div class="team-variant-container">
+            <div style="font-size:10px; color:#888; margin:4px 0;">${fights.length} fight${fights.length === 1 ? '' : 's'}</div>
+            <div class="synergy-fights" style="max-height:320px; overflow-y:auto;">
+                ${fights.length === 0 ? '<div style="color:#888; text-align:center; padding:8px; font-size:11px;">No fights recorded.</div>' : ''}
+            </div>
+        </div>
+    `;
+}
+
 function renderStats() {
+    clearSynergyScope('g1');
+    clearSynergyScope('g2');
+
     const statsGrid     = document.getElementById('statsGrid');
     const statsSection  = document.getElementById('statsSection');
     
@@ -15,9 +151,6 @@ function renderStats() {
     const guild1TokensRemaining = guild1Players.reduce((sum, p) => sum + p.tokensRemaining, 0);
     const guild2TokensRemaining = guild2Players.reduce((sum, p) => sum + p.tokensRemaining, 0);
 
-    const gwStartTime   = getGuildWarStartTime(activityLogs);
-    const gwTimeStatus  = getGuildWarTimeStatus(gwStartTime);
-    
 
     // get the war progression
     const formatProgression = (progression) => {
@@ -175,117 +308,6 @@ function renderStats() {
         return card;
     }
 
-    function formatSynergyComp(guildPlayers, teamType, limit = 10) {
-        const synergyCounts = {};   // synergy -> number of teams
-        const synergyFights = {};   // synergy -> battles fought with that lineup
-
-        guildPlayers.forEach(player => {
-            // teams
-            const teams = teamType === 'defense' ? player.defenseTeams : player.offenseTeams;
-            teams.forEach(team => {
-                if (team.isPlaceholder || !team.synergies) return;
-                team.synergies.forEach(name => {
-                    synergyCounts[name] = (synergyCounts[name] || 0) + 1;
-                });
-            });
-
-            // fights
-            const battles = teamType === 'defense' ? player.battleDetailsAsDefender : player.battleDetailsAsAttacker;
-            battles.forEach(b => {
-                const lineup = teamType === 'defense'
-                    ? { units: b.defUnits, machineOfWar: b.defMoW }
-                    : { units: b.attUnits, machineOfWar: b.attMoW };
-
-                getTeamSynergies(lineup).forEach(name => {
-                    (synergyFights[name] = synergyFights[name] || []).push(b);
-                });
-            });
-        });
-
-        const sortedSynergies = Object.entries(synergyCounts)
-            .sort((a, b) => b[1] - a[1]);
-
-        if (sortedSynergies.length === 0) return '<div class="team-no-teams">No synergies found</div>';
-
-        const visible = sortedSynergies.slice(0, limit);
-        const hidden  = sortedSynergies.slice(limit);
-
-        const card = ([name, count]) =>
-            createSynergyCard(name, count, teamType, synergyFights[name] || []);
-
-        let html = visible.map(card).join('');
-
-        if (hidden.length > 0) {
-            const hiddenId = `hidden-syn-${teamType}-${Math.random().toString(36).substr(2, 9)}`;
-            const buttonId = `btn-${hiddenId}`;
-
-            html += `
-                <div id="${hiddenId}" style="display: none;">
-                    ${hidden.map(card).join('')}
-                </div>
-                <button id="${buttonId}" class="team-show-more-btn"
-                        onclick="
-                            const hidden = document.getElementById('${hiddenId}');
-                            const btn = document.getElementById('${buttonId}');
-                            if (hidden.style.display === 'none') {
-                                hidden.style.display = 'block';
-                                btn.textContent = 'Show less';
-                            } else {
-                                hidden.style.display = 'none';
-                                btn.textContent = 'Show ${hidden.length} more...';
-                            }
-                        ">
-                    Show ${hidden.length} more...
-                </button>
-            `;
-        }
-
-        return html;
-    }
-
-    function createSynergyCard(synergyName, count, teamType, fights) {
-        const definition = GW_SYNERGIES[synergyName];
-        const expandId   = `expand-syn-${teamType}-${synergyName.replace(/\W/g, '-')}-${Math.random().toString(36).substr(2, 9)}`;
-        const perspective = teamType === 'defense' ? 'defender' : 'attacker';
-
-        // icons for every required unit, plus the mow if the synergy requires one
-        const requiredIds = [...(definition?.requiredUnits || [])];
-        if (definition?.requiredMOW) requiredIds.push(definition.requiredMOW);
-
-        const iconsHtml = requiredIds
-            .map(id => `<img src="${getUnitIcon(id)}" alt="${id}" class="unit-icon-sm" title="${id}">`)
-            .join('');
-
-        const fightsHtml = fights.length === 0
-            ? '<div style="color:#888; text-align:center; padding:8px; font-size:11px;">No fights recorded.</div>'
-            : fights.map(b => createCompactBattleLineHTML(b, perspective)).join('');
-
-        return `
-            <div class="team-card clickable" onclick="
-                const details = document.getElementById('${expandId}');
-                const arrow = this.querySelector('.team-expand-arrow');
-                if (details.style.display === 'none' || details.style.display === '') {
-                    details.style.display = 'block';
-                    arrow.textContent = '▼';
-                } else {
-                    details.style.display = 'none';
-                    arrow.textContent = '▶';
-                }
-            ">
-                <span class="team-name">
-                    <span class="team-expand-arrow">▶</span> ${synergyName}
-                    ${iconsHtml ? `<span class="team-icons-sm">${iconsHtml}</span>` : ''}
-                </span>
-                <span class="team-count">${count}</span>
-            </div>
-            <div id="${expandId}" class="team-variant-container">
-                <div style="font-size:10px; color:#888; margin:4px 0;">${fights.length} fight${fights.length === 1 ? '' : 's'}</div>
-                <div style="max-height:320px; overflow-y:auto;">
-                    ${fightsHtml}
-                </div>
-            </div>
-        `;
-    }
 
     // calculate global battle stats
     const globalBattles = {
@@ -359,50 +381,11 @@ function renderStats() {
         npc:        guild2Battles['npc']
     };
 
-    // calculate the guild scores.
-    const calculateGuildScore = (progression, activityLogs, teamIndex) => {
-        let zoneScore = 0;
-        
-        progression.forEach(item => {
-            if (item.type === 'zone') {
-                zoneScore += ZONE_POINTS[item.name] || 0;
-            }
-        });
-        
-        let playerScore = 0;
-        activityLogs.forEach(log => {
-            if (log.type === 'battleFinished' && log.score && log.teamIndex) {
-                if (log.teamIndex === teamIndex) {
-                    // scores include the zone kill, so let's catch those.
-                    //   because i might want to do something with these later.
-                    // really, score should be a parameter of the player obj, but this is fine for now.
-                    if (log.score < 1602) {
-                        playerScore += log.score;
-                    } else if (log.score >= 10000 && log.score <= 11602) {
-                        playerScore += log.score - 10000;
-                    } else if (log.score >= 16000 && log.score <= 17602) {
-                        playerScore += log.score - 16000;
-                    } else if (log.score >= 30000 && log.score <= 31602) {
-                        playerScore += log.score - 30000;
-                    } else if (log.score >= 40000 && log.score <= 41602) {
-                        playerScore += log.score - 40000;
-                    }
-                }
-            }
-        });
-
-        //console.log("activityLogs: ", activityLogs);
-        //console.log("playerscore: ", playerScore);
-        
-        return {
-            zoneScore:      zoneScore,
-            playerScore:    playerScore,
-            totalScore:     zoneScore + playerScore
-        };
-    };
-
     const guild1Score = calculateGuildScore(guild1Progression, activityLogs, 1);
     const guild2Score = calculateGuildScore(guild2Progression, activityLogs, 2);
+
+    // time left while the war runs, the winner once it's over
+    const warStatusLine = getWarStatusLine(currentWar, { 1: guild1Score.totalScore, 2: guild2Score.totalScore });
     
     const formatStat = (count, type) => {
         if (count === 0) return `<span style="color: #b0b0b0;"></span>`;
@@ -511,7 +494,7 @@ function renderStats() {
         <div class="stat-card span-2">
             <div class="stat-label" style="margin-bottom: 10px; font-weight: bold; font-size: 0.9em;">Global Battle Statistics</div>
             <div style="font-size: 12px; font-family: 'Courier New', monospace; line-height: 1.6;">
-                <div style="margin-bottom: 8px; color: #fbbf24; font-weight: bold;">${gwTimeStatus}</div>
+                <div style="margin-bottom: 8px; color: #fbbf24; font-weight: bold;">${escapeHTML(warStatusLine)}</div>
                 <div style="margin-bottom: 8px; color: #aaa; font-size: 12px;">${currentSeasonKey ? `Season ${currentSeasonKey}` : 'Season unknown'}</div>
                 <div>2med:  ✅ <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['2med'].hit, 'hit')}</span> | 🧹 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['2med'].cleanup, 'cleanup')}</span> | 🚫 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['2med'].failed, 'failed')}</span></div>
                 <div>1med:  ✅ <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['1med'].hit, 'hit')}</span> | 🧹 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['1med'].cleanup, 'cleanup')}</span> | 🚫 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['1med'].failed, 'failed')}</span></div>
@@ -567,11 +550,11 @@ function renderStats() {
             <div class="team-comp-grid" style="font-size: 11px;">
                 <div>
                     <div style="color: #4cec86; font-weight: bold; margin-bottom: 8px; text-align: center;">Defense</div>
-                    ${formatSynergyComp(guild1Players, 'defense')}
+                    ${formatSynergyComp(guild1Players, 'defense', 'g1')}
                 </div>
                 <div>
                     <div style="color: #fbbf24; font-weight: bold; margin-bottom: 8px; text-align: center;">Offense</div>
-                    ${formatSynergyComp(guild1Players, 'offense')}
+                    ${formatSynergyComp(guild1Players, 'offense', 'g1')}
                 </div>
             </div>
         </div>
@@ -581,11 +564,11 @@ function renderStats() {
             <div class="team-comp-grid" style="font-size: 11px;">
                 <div>
                     <div style="color: #4cec86; font-weight: bold; margin-bottom: 8px; text-align: center;">Defense</div>
-                    ${formatSynergyComp(guild2Players, 'defense')}
+                    ${formatSynergyComp(guild2Players, 'defense', 'g2')}
                 </div>
                 <div>
                     <div style="color: #fbbf24; font-weight: bold; margin-bottom: 8px; text-align: center;">Offense</div>
-                    ${formatSynergyComp(guild2Players, 'offense')}
+                    ${formatSynergyComp(guild2Players, 'offense', 'g2')}
                 </div>
             </div>
         </div>

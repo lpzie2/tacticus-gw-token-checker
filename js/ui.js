@@ -479,8 +479,8 @@ function createCompactBattleLineHTML(battle, perspective) {
         return `
             <div style="display:flex; flex-direction:column; align-items:center; flex:1; min-width:0;">
                 <div style="position:relative; width:26px; height:26px;">
-                    <img src="${getUnitIcon(unitId)}" style="width:26px; height:26px; border-radius:50%; object-fit:cover; border:2px solid ${rarityBorderColor}; filter:${filterStyle};" title="${unitId}" onerror="this.style.display='none'">
-                    <img src="img/rank/rank_${rankPadded}.png" style="position:absolute; bottom:-6px; right:-6px; width:20px; height:20px; filter:${filterStyle};">
+                    <img loading="lazy" src="${getUnitIcon(unitId)}" style="width:26px; height:26px; border-radius:50%; object-fit:cover; border:2px solid ${rarityBorderColor}; filter:${filterStyle};" title="${unitId}" onerror="this.style.display='none'">
+                    <img loading="lazy" src="img/rank/rank_${rankPadded}.png" style="position:absolute; bottom:-6px; right:-6px; width:20px; height:20px; filter:${filterStyle};">
                 </div>
                 ${hpHTML}
             </div>
@@ -496,7 +496,7 @@ function createCompactBattleLineHTML(battle, perspective) {
         </div>`;
 
         return `<div style="display:flex; flex-direction:column; align-items:center; flex:1; min-width:0;">
-            <img src="${getUnitIcon(unitId)}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:2px solid ${borderColor}; filter:${filterStyle};" title="${unitId}" onerror="this.style.display='none'">
+            <img loading="lazy" src="${getUnitIcon(unitId)}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:2px solid ${borderColor}; filter:${filterStyle};" title="${unitId}" onerror="this.style.display='none'">
         </div>`;
     }
 
