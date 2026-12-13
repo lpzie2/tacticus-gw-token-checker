@@ -135,6 +135,7 @@ function createSynergyCard(synergyName, count, teamType, fights, scope) {
 function renderStats() {
     clearSynergyScope('g1');
     clearSynergyScope('g2');
+    scoreChartStore.clear();
 
     const statsGrid     = document.getElementById('statsGrid');
     const statsSection  = document.getElementById('statsSection');
@@ -309,31 +310,6 @@ function renderStats() {
     }
 
 
-    // calculate global battle stats
-    const globalBattles = {
-        '0med': { hit: 0, cleanup: 0, failed: 0 },
-        '1med': { hit: 0, cleanup: 0, failed: 0 },
-        '2med': { hit: 0, cleanup: 0, failed: 0 },
-        'npc':  0
-    };
-
-    Object.values(playerData).forEach(player => {
-        ['0med', '1med', '2med'].forEach(med => {
-            globalBattles[med].hit      += player.battles[med].hit;
-            globalBattles[med].cleanup  += player.battles[med].cleanup;
-            globalBattles[med].failed   += player.battles[med].failed;
-        });
-        globalBattles['npc'] += player.defaultLines;
-    });
-
-    // add totals
-    globalBattles.total = {
-        hit:        globalBattles['0med'].hit       + globalBattles['1med'].hit     + globalBattles['2med'].hit,
-        cleanup:    globalBattles['0med'].cleanup   + globalBattles['1med'].cleanup + globalBattles['2med'].cleanup,
-        failed:     globalBattles['0med'].failed    + globalBattles['1med'].failed  + globalBattles['2med'].failed,
-        npc:        globalBattles['npc']
-    };
-
     // calculate guild-specific battle stats
     const guild1Battles = {
         '0med': { hit: 0, cleanup: 0, failed: 0 },
@@ -483,27 +459,71 @@ function renderStats() {
         </div>
     `;
 
+    // score-over-time chart. this only gathers the data and the html shell.
+    const renderScoreChart = () => {
+        const g1 = getScoreTimeline(activityLogs, 1);
+        const g2 = getScoreTimeline(activityLogs, 2);
+        if (g1.points.length === 0 && g2.points.length === 0) {
+            return '<div style="color: #aaa; font-size: 12px; padding: 20px;">No scoring yet</div>';
+        }
+
+        const scheduled = findScheduledWar(currentWar);
+        const allPoints = [...g1.points, ...g2.points];
+        const allTimes  = allPoints.map(p => p.time);
+        const t0        = Math.min(currentWar.startTime ?? Infinity, ...allTimes);
+        const warEnd    = scheduled ? scheduled.endDate : t0 + GW_DURATION_HOURS * 3600000;
+        const t1        = Math.max(warEnd, ...allTimes);
+
+        const maxScore  = Math.max(...allPoints.map(p => p.score));
+        // round the y axis up to a tidy number
+        const rawStep   = maxScore / 5;
+        const mag       = Math.pow(10, Math.floor(Math.log10(rawStep)));
+        const step      = [1, 2, 2.5, 5, 10].map(m => m * mag).find(v => v >= rawStep);
+        const yMax      = Math.ceil(maxScore / step) * step;
+
+        const colors = { 1: '#4aa3ff', 2: '#ff9f43' };
+        const names  = {
+            1: document.getElementById('guild1Name').textContent,
+            2: document.getElementById('guild2Name').textContent
+        };
+
+        const chartId = 'score-chart-' + (scoreChartStore.size + 1);
+        scoreChartStore.set(chartId, {
+            t0, t1, yMax, step, ended: hasWarEnded(currentWar),
+            series: { 1: g1, 2: g2 }, names, colors
+        });
+
+        const legend = [1, 2].map(i =>
+            `<span style="margin-right: 16px;"><span style="display:inline-block;width:14px;height:3px;background:${colors[i]};vertical-align:middle;margin-right:5px;"></span>${escapeHTML(names[i])}</span>`
+        ).join('') + `<span style="color:#ddd;"><svg width="10" height="10" style="vertical-align:middle;margin-right:4px;"><circle cx="5" cy="5" r="4.5" fill="none" stroke="#fff" stroke-width="1.5"/></svg>Wipe</span>`;
+
+        return `
+            <div style="font-size: 12px; margin-bottom: 6px;">${legend}</div>
+            <div class="score-chart" data-chart="${chartId}" style="position: relative;">
+                <div class="score-svg"></div>
+                <div class="score-tip" style="display:none; position:absolute; pointer-events:none; background:#222; border:1px solid #666; border-radius:4px; padding:6px 8px; font-size:11px; font-family:'Courier New', monospace; line-height:1.5; white-space:nowrap; z-index:5;"></div>
+            </div>
+        `;
+    };
+
     statsGrid.innerHTML = `
-        <div class="stat-card span-3" style="text-align: left; padding: 12px;">
+        <div class="stat-card span-2" style="text-align: left; padding: 12px;">
             <div class="stat-label" style="margin-bottom: 10px; font-weight: bold; font-size: 0.9em; text-align: center;">${document.getElementById('guild1Name').textContent} Progression</div>
             <div style="font-size: 11px; line-height: 1.6; word-wrap: break-word; font-family: 'Roboto', monospace;">
                 ${formatProgression(guild1Progression)}
             </div>
         </div>
                         
-        <div class="stat-card span-2">
+        <div class="stat-card span-4">
             <div class="stat-label" style="margin-bottom: 10px; font-weight: bold; font-size: 0.9em;">Global Battle Statistics</div>
             <div style="font-size: 12px; font-family: 'Courier New', monospace; line-height: 1.6;">
-                <div style="margin-bottom: 8px; color: #fbbf24; font-weight: bold;">${escapeHTML(warStatusLine)}</div>
+                <div style="margin-bottom: 2px; color: #fbbf24; font-weight: bold;">${escapeHTML(warStatusLine)}</div>
                 <div style="margin-bottom: 8px; color: #aaa; font-size: 12px;">${currentSeasonKey ? `Season ${currentSeasonKey}` : 'Season unknown'}</div>
-                <div>2med:  ✅ <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['2med'].hit, 'hit')}</span> | 🧹 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['2med'].cleanup, 'cleanup')}</span> | 🚫 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['2med'].failed, 'failed')}</span></div>
-                <div>1med:  ✅ <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['1med'].hit, 'hit')}</span> | 🧹 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['1med'].cleanup, 'cleanup')}</span> | 🚫 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['1med'].failed, 'failed')}</span></div>
-                <div>0med:  ✅ <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['0med'].hit, 'hit')}</span> | 🧹 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['0med'].cleanup, 'cleanup')}</span> | 🚫 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles['0med'].failed, 'failed')}</span></div>
-                <div>totl:  ✅ <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles.total.hit, 'hit')}</span> | 🧹 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles.total.cleanup, 'cleanup')}</span> | 🚫 <span style="display: inline-block; width: 20px; text-align: right;">${formatStat(globalBattles.total.failed, 'failed')}</span></div>
             </div>
+            ${renderScoreChart()}
         </div>
         
-        <div class="stat-card span-3" style="text-align: left; padding: 12px;">
+        <div class="stat-card span-2" style="text-align: left; padding: 12px;">
             <div class="stat-label" style="margin-bottom: 10px; font-weight: bold; font-size: 0.9em; text-align: center;">${document.getElementById('guild2Name').textContent} Progression</div>
             <div style="font-size: 11px; line-height: 1.6; word-wrap: break-word; font-family: 'Roboto', monospace;">
                 ${formatProgression(guild2Progression)}
@@ -576,4 +596,134 @@ function renderStats() {
     
     // show stats section
     statsSection.style.display = 'block';
+
+    // the charts need a visible card to measure, so draw them last
+    document.querySelectorAll('.score-chart').forEach(drawScoreChart);
 }
+
+function drawScoreChart(wrap) {
+    const chart = scoreChartStore.get(wrap.dataset.chart);
+    if (!chart) return;
+
+    const W = Math.round(wrap.clientWidth);
+    if (W < 50) return;                    // not visible yet
+    if (chart.W === W) return;             // already drawn at this width
+
+    const narrow  = W < 520;
+    const compact = W < 400;               // the global stats card: keep axis info to a minimum
+    const H = compact ? 130 : (narrow ? 130 : 130);
+    const L = compact ? 34 : (narrow ? 40 : 52), R = 8, T = 8, B = compact ? 22 : 28;
+    const FONT = 11;                       // px. change this to resize the axis labels.
+
+    Object.assign(chart, { W, H, L, R, T, B });
+
+    const { t0, t1, yMax, step, ended, series, names, colors } = chart;
+    const x = t => L + ((t - t0) / (t1 - t0)) * (W - L - R);
+    const y = v => H - B - (v / yMax) * (H - T - B);
+
+    // grid + axes
+    let grid = '';
+    let gi = 0;
+    for (let v = 0; v <= yMax + 1e-6; v += step, gi++) {
+        const label = true;
+        //const label = gi % 2 === 0
+        grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#555" stroke-opacity="0.45"/>`
+              + (label ? `<text x="${L - 4}" y="${y(v) + 4}" text-anchor="end" fill="#bbb" font-size="${FONT}">${v >= 1000 ? (v / 1000) + 'k' : v}</text>` : '');
+    }
+    const totalHours = (t1 - t0) / 3600000;
+    const hourStep   = (narrow || compact) ? 12 : (totalHours > 24 ? 6 : 3);
+    for (let h = 0; h <= totalHours + 1e-6; h += hourStep) {
+        const tx = x(t0 + h * 3600000);
+        grid += `<line x1="${tx}" x2="${tx}" y1="${T}" y2="${H - B}" stroke="#555" stroke-opacity="0.25"/>`
+              + `<text x="${tx}" y="${H - B + (compact ? 14 : 16)}" text-anchor="middle" fill="#bbb" font-size="${FONT}">${h}h</text>`;
+    }
+
+    // one line per guild. stepped, since the score only changes when something happens.
+    const drawGuild = (idx) => {
+        const tl = series[idx];
+        if (tl.points.length === 0) return '';
+
+        let d = `M ${x(t0)} ${y(0)}`;
+        tl.points.forEach(p => { d += ` H ${x(p.time)} V ${y(p.score)}`; });
+        // finished wars run flat to the end so the final score is visible
+        d += ` H ${x(ended ? t1 : tl.points[tl.points.length - 1].time)}`;
+
+        const dots = tl.wipes.map(w =>
+            `<circle cx="${x(w.time)}" cy="${y(w.score)}" r="4.5" fill="transparent" stroke="#fff" stroke-width="1.5"><title>${escapeHTML(names[idx])}: wipe (${formatElapsed(w.time - t0)})</title></circle>`
+        ).join('');
+
+        return `<path d="${d}" fill="none" stroke="${colors[idx]}" stroke-width="2.2" stroke-linejoin="round"/>${dots}`;
+    };
+
+    const holder = wrap.querySelector('.score-svg');
+    holder.style.position = 'relative';
+    holder.style.height   = H + 'px';
+    holder.innerHTML = `
+        <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position: absolute; top: 0; left: 0; display: block;" role="img" aria-label="Guild score over time">
+            ${grid}
+            ${drawGuild(1)}
+            ${drawGuild(2)}
+            <line class="score-cursor" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#fff" stroke-opacity="0.5" style="display:none; pointer-events:none;"/>
+            <rect class="score-hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>
+        </svg>
+    `;
+}
+
+// phones rotate / the window resizes: redraw at the new width.
+window.addEventListener('resize', () => {
+    document.querySelectorAll('.score-chart').forEach(drawScoreChart);
+});
+
+// ---- score chart helpers ----
+const scoreChartStore = new Map();   // chart id -> geometry + series, for the hover tooltip
+
+// "12h 05m" from a duration in ms
+function formatElapsed(ms) {
+    const mins = Math.max(0, Math.round(ms / 60000));
+    return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
+}
+
+document.addEventListener('mousemove', e => {
+    const hit = e.target.closest && e.target.closest('.score-hit');
+    document.querySelectorAll('.score-chart').forEach(el => {
+        if (!hit || !el.contains(hit)) {
+            el.querySelector('.score-tip').style.display    = 'none';
+            el.querySelector('.score-cursor').style.display = 'none';
+        }
+    });
+    if (!hit) return;
+
+    const wrap  = hit.closest('.score-chart');
+    const chart = scoreChartStore.get(wrap.dataset.chart);
+    const svg   = wrap.querySelector('svg');
+    const tip   = wrap.querySelector('.score-tip');
+    const line  = wrap.querySelector('.score-cursor');
+    if (!chart) return;
+
+    // mouse -> svg coords -> time
+    const rect  = svg.getBoundingClientRect();
+    const sx    = (e.clientX - rect.left) * (chart.W / rect.width);
+    const frac  = Math.min(1, Math.max(0, (sx - chart.L) / (chart.W - chart.L - chart.R)));
+    const t     = chart.t0 + frac * (chart.t1 - chart.t0);
+
+    const scoreAt = (tl) => {
+        let s = 0;
+        for (const p of tl.points) { if (p.time <= t) s = p.score; else break; }
+        return s;
+    };
+
+    line.setAttribute('x1', sx);
+    line.setAttribute('x2', sx);
+    line.style.display = 'block';
+
+    const row = i => `<div><span style="color:${chart.colors[i]};">●</span> ${escapeHTML(chart.names[i])}: <b>${scoreAt(chart.series[i]).toLocaleString()}</b></div>`;
+    tip.innerHTML = `<div style="color:#aaa;">${formatElapsed(t - chart.t0)} &middot; ${new Date(t).toLocaleString()}</div>${row(1)}${row(2)}`;
+    tip.style.display = 'block';
+
+    // keep the tooltip inside the chart; flip to the left of the cursor near the right edge
+    const wrapRect = wrap.getBoundingClientRect();
+    const px       = e.clientX - wrapRect.left;
+    let left = px > wrapRect.width - tip.offsetWidth - 20 ? px - tip.offsetWidth - 12 : px + 12;
+    tip.style.left = Math.max(0, Math.min(left, wrapRect.width - tip.offsetWidth)) + 'px';
+    tip.style.top  = '8px';
+});

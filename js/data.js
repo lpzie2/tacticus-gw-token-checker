@@ -1174,3 +1174,53 @@ function getToughMapBonus(mapId, medNumber) {
     if (!multiplier) return 0.0;
     return (PERFORMANCE_ADDONS[`${medNumber}medToughMap`] ?? 0.0) * multiplier;
 }
+
+// the player-score part of a battleFinished log's score (it also carries a zone-kill base).
+// mirrors the bucket logic in calculateGuildScore so the timeline ends on the same total.
+function playerPointsFromLogScore(score) {
+    if (score < 1602)                           return score;
+    if (score >= 10000 && score <= 11602)       return score - 10000;
+    if (score >= 16000 && score <= 17602)       return score - 16000;
+    if (score >= 30000 && score <= 31602)       return score - 30000;
+    if (score >= 40000 && score <= 41602)       return score - 40000;
+    return 0;
+}
+
+// running total score for one side of a war, as it happened.
+// returns { points: [{time, score}], wipes: [{time, score}] } sorted by time. the last point's
+// score equals calculateGuildScore(...).totalScore. wipes sit at the score the guild had when the board flipped.
+// seems good enough for now.
+function getScoreTimeline(activityLogs, teamIndex) {
+    const events = [];   // { time, delta }
+    const wipeTimes = [];
+
+    activityLogs.forEach(log => {
+        if (log.teamIndex !== teamIndex || !log.createdOn) return;
+
+        if (log.type === 'zoneDestroyed' && log.zone) {
+            events.push({ time: log.createdOn, delta: ZONE_POINTS[log.zone.type || 'Unknown'] || 0 });
+        } else if (log.type === 'battleFinished' && log.score) {
+            events.push({ time: log.createdOn, delta: playerPointsFromLogScore(log.score) });
+        } else if (log.type === 'wipeout') {
+            wipeTimes.push(log.createdOn);
+        }
+    });
+
+    events.sort((a, b) => a.time - b.time);
+
+    let running = 0;
+    const points = events
+        .filter(e => e.delta > 0)
+        .map(e => ({ time: e.time, score: (running += e.delta) }));
+
+    // score at a moment = score of the last point at or before it
+    const scoreAt = (t) => {
+        let s = 0;
+        for (const p of points) { if (p.time <= t) s = p.score; else break; }
+        return s;
+    };
+
+    const wipes = wipeTimes.sort((a, b) => a - b).map(t => ({ time: t, score: scoreAt(t) }));
+
+    return { points, wipes };
+}
