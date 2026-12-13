@@ -751,11 +751,20 @@ function buildLegendHTML() {
         </tr>
     `).join('');
 
-    const toughMapsHTML = PERFORMANCE_TOUGH_MAPS.map(mapId => {
-        const altName = MAP_ALTNAMES[mapId] ?? '';
-        const display = altName ? `${mapId} (${altName})` : mapId;
-        return `<tr><td style="padding:3px 12px 3px 0; font-size:12px; color:#ccc;">${display}</td></tr>`;
-    }).join('');
+    const fmtBonus = v => `+${parseFloat(v.toFixed(3))}`;
+    const toughMapsHTML = Object.entries(PERFORMANCE_TOUGH_MAPS)
+        .sort((a, b) => b[1] - a[1])
+        .map(([mapId, mult]) => {
+            const altName = MAP_ALTNAMES[mapId] ?? '';
+            const display = altName ? `${mapId} (${altName})` : mapId;
+            return `<tr>
+                <td style="padding:3px 12px 3px 0; font-size:12px; color:#ccc;">${display}</td>
+                <td style="padding:3px 8px; text-align:center; font-size:12px; color:#fbbf24;">×${mult}</td>
+                <td style="padding:3px 8px; text-align:center; font-size:12px; color:#4cec86;">${fmtBonus(getToughMapBonus(mapId, 2))}</td>
+                <td style="padding:3px 8px; text-align:center; font-size:12px; color:#4cec86;">${fmtBonus(getToughMapBonus(mapId, 1))}</td>
+                <td style="padding:3px 8px; text-align:center; font-size:12px; color:#4cec86;">${fmtBonus(getToughMapBonus(mapId, 0))}</td>
+            </tr>`;
+        }).join('');
 
     const toughLinesHTML = Object.entries(PERFORMANCE_TOUGH_LINES).map(([key, units]) => {
         const icons = units.map(u =>
@@ -816,7 +825,19 @@ function buildLegendHTML() {
         </table>
         <br><br>
         <h3 style="margin-bottom:10px; font-size:13px; color:#aaa;">⭐ Performance Tough Maps</h3>
+        <p style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.6; max-width:400px;">
+            Each map multiplies the base tough map addon above by its difficulty.
+        </p>
         <table style="border-collapse:collapse; width:100%; margin-bottom:8px;">
+            <thead>
+                <tr>
+                    <th style="text-align:left; padding:4px 12px 8px 0; font-size:12px; color:#aaa;">Map</th>
+                    <th style="padding:4px 8px 8px; font-size:12px; color:#aaa;">Mult</th>
+                    <th style="padding:4px 8px 8px; font-size:12px; color:#aaa;">💊💊</th>
+                    <th style="padding:4px 8px 8px; font-size:12px; color:#aaa;">💊💥</th>
+                    <th style="padding:4px 8px 8px; font-size:12px; color:#aaa;">💥💥</th>
+                </tr>
+            </thead>
             <tbody>${toughMapsHTML}</tbody>
         </table>
 

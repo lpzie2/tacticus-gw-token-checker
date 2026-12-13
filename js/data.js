@@ -367,11 +367,7 @@ function getMapPerformanceModifier(result, map, time, medNumber) {
         const mapId = seasonMaps[map];
         if (!mapId) return 0.0;
 
-        if (PERFORMANCE_TOUGH_MAPS.includes(mapId)) {
-            return PERFORMANCE_ADDONS[`${medNumber}medToughMap`] ?? 0.0;
-        }
-
-        return 0.0;
+        return getToughMapBonus(mapId, medNumber);
     } else {
         return 0.0;
     }
@@ -1170,4 +1166,11 @@ function calculateGuildScore(progression, activityLogs, teamIndex) {
         playerScore:    playerScore,
         totalScore:     zoneScore + playerScore
     };
+}
+
+// effective tough map addon for a given map and med count (0, 1, or 2)
+function getToughMapBonus(mapId, medNumber) {
+    const multiplier = PERFORMANCE_TOUGH_MAPS[mapId];
+    if (!multiplier) return 0.0;
+    return (PERFORMANCE_ADDONS[`${medNumber}medToughMap`] ?? 0.0) * multiplier;
 }

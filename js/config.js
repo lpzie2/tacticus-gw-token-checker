@@ -470,12 +470,17 @@ const PERFORMANCE_WEIGHTS = {
     'weightsScore':         0.33
 };
 
-// only considering split, 3 bridges, bridge, and gulch as hard maps for now.
-//   a case can be made that they are not equally hard and 3 bridge and split
-//   should be worth more.  maybe.  a future TODO.
-const PERFORMANCE_TOUGH_MAPS = [
-    'C1_37', 'MC1_31', 'LHE_Desert_02', 'MC1_11'
-];
+// tough maps and how tough each one is.  the value is a multiplier applied to
+//   the '<n>medToughMap' addon in PERFORMANCE_ADDONS.
+//   1.0 = the base addon, 1.5 = 50% more, 0.5 = half, etc.
+//   a map that isn't listed here gets no bonus.
+const PERFORMANCE_TOUGH_MAPS = {
+    'C1_37':            1.5,    // Three Bridges
+    'MC1_11':           1.5,    // Split
+    'MC1_31':           1.2,    // Bridge
+    'C1_18':            1.2,    // Red Ruins
+    'LHE_Desert_02':    1.0,    // Gulch
+};
 
 const PERFORMANCE_TOUGH_LINES = {
     'GSC_01':   ['genesPrimus',     'genesKelermorph'],
