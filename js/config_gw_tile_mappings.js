@@ -70,21 +70,21 @@ const SEASON_MAPS = {
         "ArtilleryPosition2": "LHE_Desert_02"
     },
     '13.5': { // for some reason this one is identical to 13.4.  a mistake?
-        "HQ": "LHE_Desert_06",
-        "Armoury": "C1_15",
-        "Bunker1": "MC1_31",
-        "Garrison1": "C1_37",
-        "Garrison2": "LHE_Desert_05",
-        "Trenches1": "MC1_11",
-        "Trenches2": "C1_23",
-        "Trenches3": "EMC1_06",
-        "LandingPad": "LHE_Desert_03",
-        "SupplyDepot": "C1_70",
-        "AntiAirBattery1": "EC1_09",
-        "MedicaeStation1": "C1_45",
-        "MedicaeStation2": "PVP_desert_10",
-        "ArtilleryPosition1": "LHE_Desert_04",
-        "ArtilleryPosition2": "LHE_Desert_02"
+        "HQ":                   "LHE_Desert_06",
+        "Armoury":              "C1_15",
+        "Bunker1":              "MC1_31",
+        "Garrison1":            "C1_37",
+        "Garrison2":            "LHE_Desert_05",
+        "Trenches1":            "MC1_11",
+        "Trenches2":            "C1_23",
+        "Trenches3":            "EMC1_06",
+        "LandingPad":           "LHE_Desert_03",
+        "SupplyDepot":          "C1_70",
+        "AntiAirBattery1":      "EC1_09",
+        "MedicaeStation1":      "C1_45",
+        "MedicaeStation2":      "PVP_desert_10",
+        "ArtilleryPosition1":   "LHE_Desert_04",
+        "ArtilleryPosition2":   "LHE_Desert_02"
     },
     '13.6': {
         "HQ":                   "LHE_Desert_06",
@@ -121,21 +121,21 @@ const SEASON_MAPS = {
         "ArtilleryPosition2":   "LHE_Desert_06"
     },
     '14.2': {
-        "HQ": "LHE_Desert_02",
-        "Armoury": "MC1_31",
-        "Bunker1": "LHE_Desert_04",
-        "Garrison1": "EMC1_06",
-        "Garrison2": "MC1_11",
-        "Trenches1": "C1_23",
-        "Trenches2": "LHE_Desert_06",
-        "Trenches3": "CE2_06",
-        "LandingPad": "PVP_desert_10",
-        "SupplyDepot": "EC1_09",
-        "AntiAirBattery1": "C1_37",
-        "MedicaeStation1": "C1_70",
-        "MedicaeStation2": "LHE_Desert_05",
-        "ArtilleryPosition1": "C1_15",
-        "ArtilleryPosition2": "LHE_Desert_03"
+        "HQ":                   "LHE_Desert_02",
+        "Armoury":              "MC1_31",
+        "Bunker1":              "LHE_Desert_04",
+        "Garrison1":            "EMC1_06",
+        "Garrison2":            "MC1_11",
+        "Trenches1":            "C1_23",
+        "Trenches2":            "LHE_Desert_06",
+        "Trenches3":            "CE2_06",
+        "LandingPad":           "PVP_desert_10",
+        "SupplyDepot":          "EC1_09",
+        "AntiAirBattery1":      "C1_37",
+        "MedicaeStation1":      "C1_70",
+        "MedicaeStation2":      "LHE_Desert_05",
+        "ArtilleryPosition1":   "C1_15",
+        "ArtilleryPosition2":   "LHE_Desert_03"
     },
     '14.3': {
         "HQ": "LHE_Desert_05",
@@ -1735,6 +1735,23 @@ const SEASON_MAPS = {
         "MedicaeStation1":      "EMC1_06",
         "MedicaeStation2":      "LHE_Desert_06",
         "AntiAirBattery":       "CE2_06"
+    },
+    '30.1': {
+        "Trenches1":            "LHE_Desert_05",
+        "Trenches2":            "C1_37",
+        "Trenches3":            "CE2_06",
+        "HQ":                   "EC1_09",
+        "ArtilleryPosition1":   "MC1_31",
+        "ArtilleryPosition2":   "C1_18",
+        "LandingPad1":          "C1_70",
+        "LandingPad2":          "C1_15",
+        "Armoury":              "PVP_desert_10",
+        "Bunker1":              "LHE_Desert_02",
+        "Bunker2":              "EMC1_06",
+        "SupplyDepot":          "LE1_21",
+        "MedicaeStation1":      "LHE_Desert_03",
+        "MedicaeStation2":      "LHE_Desert_06",
+        "AntiAirBattery":       "LHE_Desert_04"
     }
 
 };
